@@ -49,3 +49,66 @@ add_filter(
 	10,
 	2
 );
+
+
+
+/**
+ * Adds WooCommerce billing phone to the searchable user fields.
+ *
+ * The WordPress `user_search_columns` filter allows additional
+ * SQL expressions to be included in the user search conditions.
+ *
+ * A correlated subquery retrieves the billing phone number from
+ * the usermeta table for each user. This allows partial phone-number
+ * searches while retaining the existing name and email search.
+ *
+ * This modification is applied only to customer queries previously
+ * identified as originating from YITH POS.
+ *
+ * @since 1.0.0
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string[]     $search_columns Columns included in the user search.
+ * @param string       $search         Search term entered by the user.
+ * @param WP_User_Query $query         Current user query instance.
+ * @return string[] Modified search columns.
+ */
+function wisdm_yith_pos_phone_search_add_billing_phone_column(
+	$search_columns,
+	$search,
+	$query
+) {
+	global $wpdb;
+
+	// Ensure that the current query is a WP_User_Query instance.
+	if ( ! ( $query instanceof WP_User_Query ) ) {
+		return $search_columns;
+	}
+
+	// Apply phone-number searching only to YITH POS customer queries.
+	if ( empty( $query->query_vars['wisdm_yith_pos_phone_search'] ) ) {
+		return $search_columns;
+	}
+
+	// Prepare a subquery to retrieve the user's billing phone number.
+	$phone_column = $wpdb->prepare(
+		"(SELECT meta_value
+		FROM {$wpdb->usermeta}
+		WHERE {$wpdb->usermeta}.user_id = {$wpdb->users}.ID
+		AND {$wpdb->usermeta}.meta_key = %s
+		LIMIT 1)",
+		'billing_phone'
+	);
+
+	// Include billing phone in the existing OR-based search conditions.
+	$search_columns[] = $phone_column;
+
+	return $search_columns;
+}
+add_filter(
+	'user_search_columns',
+	'wisdm_yith_pos_phone_search_add_billing_phone_column',
+	10,
+	3
+);
